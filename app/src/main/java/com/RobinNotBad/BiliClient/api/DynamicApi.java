@@ -323,7 +323,7 @@ public class DynamicApi {
 
         JSONObject data = all.getJSONObject("data");
 
-        boolean has_more = data.getBoolean("has_more");
+        boolean has_more = data.optBoolean("has_more", false) || data.optInt("has_more", 0) == 1;
         long offset_new = (has_more ? Long.parseLong(data.getString("offset")) : -1);
 
         if (mid == 0) {
@@ -345,8 +345,22 @@ public class DynamicApi {
     public static Dynamic getDynamic(long id) throws JSONException, IOException {
         String url = "https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?id=" + id;
 
+        // 怕你不知道动态详情有id和rid两个参数，一个不能用就用另外一个
+        // 专栏、图文、相薄三版功能同时存在，我也是服了
         JSONObject all = NetWorkUtil.getJson(url);
-        if (all.getInt("code") != 0) throw new JSONException(all.getString("message"));
+        if (all.getInt("code") != 0) {
+            String fallbackUrl = "https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?rid=" + id + "&type=2";
+            JSONObject fallback = NetWorkUtil.getJson(fallbackUrl);
+            if (fallback.getInt("code") != 0) {
+                throw new JSONException(fallback.optString("message", "unknown error"));
+            }
+            JSONObject fallbackData = fallback.optJSONObject("data");
+            JSONObject fallbackItem = fallbackData == null ? null : fallbackData.optJSONObject("item");
+            if (fallbackItem == null) {
+                throw new JSONException("动态详情数据为空");
+            }
+            return analyzeDynamic(fallbackItem);
+        }
 
         JSONObject data = all.getJSONObject("data");
         JSONObject item = data.getJSONObject("item");
@@ -404,7 +418,7 @@ public class DynamicApi {
             userInfo.mid = module_author.getLong("mid");
             userInfo.name = module_author.getString("name");
             if (!module_author.isNull("following"))
-                userInfo.followed = module_author.getBoolean("following");
+                userInfo.followed = module_author.optBoolean("following", false) || module_author.optInt("following", 0) == 1;
             userInfo.avatar = module_author.getString("face");
             JSONObject vipJson = module_author.optJSONObject("vip");
             if (vipJson != null) {
@@ -544,8 +558,8 @@ public class DynamicApi {
             JSONObject like = module_stat.getJSONObject("like");
             Stats stats = new Stats();
             stats.like = like.getInt("count");
-            stats.liked = like.getBoolean("status");
-            stats.like_disabled = like.getBoolean("forbidden");
+            stats.liked = like.optBoolean("status", false) || like.optInt("status", 0) == 1;
+            stats.like_disabled = like.optBoolean("forbidden", false) || like.optInt("forbidden", 0) == 1;
             // TODO 转发&回复
 
             dynamic.stats = stats;
@@ -642,7 +656,7 @@ public class DynamicApi {
                     upInfo.mid = upJson.getLong("mid");
                     upInfo.uname = upJson.getString("uname");
                     upInfo.face = upJson.getString("face");
-                    upInfo.has_update = upJson.optBoolean("has_update", false);
+                    upInfo.has_update = upJson.optBoolean("has_update", false) || upJson.optInt("has_update", 0) == 1;
                     upList.add(upInfo);
                 }
             }

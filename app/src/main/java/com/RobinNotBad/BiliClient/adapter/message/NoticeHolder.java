@@ -88,6 +88,7 @@ public class NoticeHolder extends RecyclerView.ViewHolder {
         action.setText(message.content);
         StringUtil.setCopy(action);
 
+        extraCard.removeAllViews();
         if (message.videoCard != null) {
             VideoCard childVideoCard = message.videoCard;
             VideoCardHolder holder = new VideoCardHolder(View.inflate(context, R.layout.cell_dynamic_video, extraCard));
@@ -112,8 +113,6 @@ public class NoticeHolder extends RecyclerView.ViewHolder {
                                 TerminalContext.getInstance().enterVideoDetailPage(context, 0, childReply.ofBvid, null, seekReply);
                                 break;
                             case ReplyApi.REPLY_TYPE_DYNAMIC_CHILD:
-                                MsgUtil.showMsg("动态的子评论暂时无法跳转，也许以后会做吧……");
-                                break;
                             case ReplyApi.REPLY_TYPE_DYNAMIC:
                                 TerminalContext.getInstance().enterDynamicDetailPage(context, message.subjectId, 0, seekReply);
                                 break;

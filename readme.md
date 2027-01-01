@@ -3,9 +3,9 @@
 # 哔哩终端
 
 轻量的第三方B站Android客户端
-[安装包下载点这里](https://gitee.com/RobinNotBad/BiliClient/releases)
+[安装包下载点这里（Releases 直链）](https://github.com/EMMMtianxing/BiliClient/releases/latest)
 
-[官方 Gitee 仓库](https://gitee.com/RobinNotBad/BiliClient) | [Github 仓库 (由huanli233 fork)](https://github.com/huanli233/BiliClient) | [Action Build (Github)](https://github.com/huanli233/action_build_biliclient/actions)
+[当前仓库 (2.9.8-fix + 热门评论缓存)](https://github.com/EMMMtianxing/BiliClient) | [官方 Gitee 仓库](https://gitee.com/RobinNotBad/BiliClient) | [Github 仓库 (由huanli233 fork)](https://github.com/huanli233/BiliClient)
 
 
 </div>

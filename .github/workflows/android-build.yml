@@ -13,6 +13,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,11 +38,38 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk BiliTerminal-debug.apk
 
-      - name: Upload Debug APK
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: BiliTerminal-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: BiliTerminal-debug.apk
           if-no-files-found: error
+
+      - name: Publish APK to Latest Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > release_notes.md <<EOF
+          自动构建自 commit \`${GITHUB_SHA::7}\`，直接点击下方 **BiliTerminal-debug.apk** 即可下载安装（无需解压）。
+
+          ### 更新内容
+          - 合并 **2.9.8-fix** 动态 API 修复（布尔/整型兼容与 \`rid/type=2\` 详情回退）及通知中心动态评论跳转
+          - 视频主页新增「缓存评论」按钮（热门排序前 50 条，含元数据、楼中楼与限体积配图）
+          - 实验室设置新增「评论区下载」分组（开关、缓存条数、楼中楼/配图开关、单图体积上限）
+          - 本地缓存页支持离线查看评论、楼中楼及配图，按时间倒序排列，长按评论标签可单独清理
+          - 修复多处低版本安卓（4.1~10）兼容性、内存泄漏与列表复用显示问题
+          EOF
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest BiliTerminal-debug.apk --clobber
+            gh release edit latest --title "BiliTerminal 2.9.8-fix + 热门评论缓存 (最新构建)" --notes-file release_notes.md
+          else
+            gh release create latest BiliTerminal-debug.apk \
+              --target "$GITHUB_SHA" \
+              --title "BiliTerminal 2.9.8-fix + 热门评论缓存 (最新构建)" \
+              --notes-file release_notes.md
+          fi
