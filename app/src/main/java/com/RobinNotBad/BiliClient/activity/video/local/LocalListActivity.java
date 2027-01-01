@@ -15,6 +15,7 @@ import com.RobinNotBad.BiliClient.model.LocalVideo;
 import com.RobinNotBad.BiliClient.util.CenterThreadPool;
 import com.RobinNotBad.BiliClient.util.FileUtil;
 import com.RobinNotBad.BiliClient.util.MsgUtil;
+import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -107,16 +108,36 @@ public class LocalListActivity extends InstanceActivity {
                 File videoFile = new File(video, "video.mp4");
                 File audioFile = new File(video, "audio.m4a"); // 仅音频文件
                 File danmakuFile = new File(video, "danmaku.xml");
+                File replyFile = ReplyCacheUtil.getReplyCacheFile(video);
+                boolean hasReplyCache = replyFile != null && replyFile.exists() && replyFile.isFile() && replyFile.length() > 0;
+                long replyCacheSize = 0;
+                if (hasReplyCache) {
+                    localVideo.replyFile = replyFile.getAbsolutePath();
+                    ReplyCacheUtil.CacheMetadata meta = ReplyCacheUtil.readMetadataQuick(replyFile);
+                    localVideo.replyCount = meta != null ? meta.cachedCount : 0;
+                    replyCacheSize = ReplyCacheUtil.getReplyCacheTotalSize(video);
+                }
 
                 // 优先检查视频文件，其次检查音频文件
                 File mediaFile = videoFile.exists() ? videoFile : (audioFile.exists() ? audioFile : null);
 
                 if (mediaFile != null) {
                     File mark = new File(video, ".DOWNLOADING");
-                    if (mark.exists())
+                    if (mark.exists()) {
+                        if (hasReplyCache) {
+                            localVideo.hasMedia = false;
+                            localVideo.sizeList.add(replyCacheSize);
+                            localVideo.calcTotalSize();
+                            videoList.add(localVideo);
+                        }
                         continue;
+                    }
 
+                    localVideo.hasMedia = true;
                     localVideo.sizeList.add(mediaFile.length());
+                    if (hasReplyCache) {
+                        localVideo.sizeList.add(replyCacheSize);
+                    }
                     localVideo.videoFileList.add(mediaFile.toString());
                     localVideo.danmakuFileList.add(danmakuFile.toString()); // 单集视频
 
@@ -127,6 +148,12 @@ public class LocalListActivity extends InstanceActivity {
                     if (pages != null) {
                         for (File page : pages) {
                             if (page.isDirectory()) {
+                                String dirName = page.getName();
+                                if (ReplyCacheUtil.REPLY_IMAGE_DIRNAME.equals(dirName)
+                                        || ReplyCacheUtil.REPLY_IMAGE_TMP_DIRNAME.equals(dirName)
+                                        || "subtitles".equals(dirName)) {
+                                    continue;
+                                }
                                 File mark = new File(page, ".DOWNLOADING");
                                 if (mark.exists())
                                     continue;
@@ -147,9 +174,24 @@ public class LocalListActivity extends InstanceActivity {
                                 }
                             }
                         }
-                        localVideo.calcTotalSize();
-                        if (localVideo.videoFileList.size() > 0)
+                        if (!localVideo.videoFileList.isEmpty()) {
+                            localVideo.hasMedia = true;
+                            if (hasReplyCache) {
+                                localVideo.sizeList.add(replyCacheSize);
+                            }
+                            localVideo.calcTotalSize();
                             videoList.add(localVideo);
+                        } else if (hasReplyCache) {
+                            localVideo.hasMedia = false;
+                            localVideo.sizeList.add(replyCacheSize);
+                            localVideo.calcTotalSize();
+                            videoList.add(localVideo);
+                        }
+                    } else if (hasReplyCache) {
+                        localVideo.hasMedia = false;
+                        localVideo.sizeList.add(replyCacheSize);
+                        localVideo.calcTotalSize();
+                        videoList.add(localVideo);
                     }
                 }
             }
@@ -169,15 +211,15 @@ public class LocalListActivity extends InstanceActivity {
         });
     }
 
+    @SuppressLint("NotifyDataSetChanged")
     public void refresh() {
         if (started)
             CenterThreadPool.run(() -> {
                 runOnUiThread(() -> swipeRefreshLayout.setRefreshing(true));
-                int oldSize = videoList.size();
                 videoList.clear();
                 scan(FileUtil.getVideoDownloadPath());
                 runOnUiThread(() -> {
-                    adapter.notifyItemRangeChanged(1, oldSize);
+                    adapter.notifyDataSetChanged();
                     swipeRefreshLayout.setRefreshing(false);
                 });
             });

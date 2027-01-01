@@ -185,6 +185,16 @@
             android:label="缓存分页"
             android:screenOrientation="locked" />
         <activity
+            android:name=".activity.video.local.LocalReplyActivity"
+            android:exported="false"
+            android:label="离线评论"
+            android:screenOrientation="locked" />
+        <activity
+            android:name=".activity.video.local.LocalReplyInfoActivity"
+            android:exported="false"
+            android:label="离线楼中楼"
+            android:screenOrientation="locked" />
+        <activity
             android:name=".activity.video.local.LocalListActivity"
             android:exported="true"
             android:label="缓存"

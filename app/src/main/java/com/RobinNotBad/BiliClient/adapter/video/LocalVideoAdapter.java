@@ -17,12 +17,14 @@ import com.RobinNotBad.BiliClient.BiliTerminal;
 import com.RobinNotBad.BiliClient.R;
 import com.RobinNotBad.BiliClient.activity.video.local.DownloadListActivity;
 import com.RobinNotBad.BiliClient.activity.video.local.LocalPageChooseActivity;
+import com.RobinNotBad.BiliClient.activity.video.local.LocalReplyActivity;
 import com.RobinNotBad.BiliClient.api.PlayerApi;
 import com.RobinNotBad.BiliClient.listener.OnItemLongClickListener;
 import com.RobinNotBad.BiliClient.model.LocalVideo;
 import com.RobinNotBad.BiliClient.model.PlayerData;
 import com.RobinNotBad.BiliClient.util.GlideUtil;
 import com.RobinNotBad.BiliClient.util.MsgUtil;
+import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 import com.RobinNotBad.BiliClient.util.ToolsUtil;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
@@ -30,7 +32,6 @@ import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 import com.bumptech.glide.request.RequestOptions;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 //本地视频Adapter
 //2023-10-04
@@ -75,6 +76,13 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             ((LocalVideoHolder) holder).showLocalVideo(localVideo, context);
 
             holder.itemView.setOnClickListener(view -> {
+                if (!localVideo.hasMedia && localVideo.replyFile != null) {
+                    Intent intent = new Intent(context, LocalReplyActivity.class);
+                    intent.putExtra("replyFile", localVideo.replyFile);
+                    intent.putExtra("title", localVideo.title);
+                    context.startActivity(intent);
+                    return;
+                }
                 if (localVideo.videoFileList != null && localVideo.videoFileList.size() == 1) {
                     PlayerData playerData = new PlayerData(PlayerData.TYPE_LOCAL);
                     String mediaPath = localVideo.videoFileList.get(0);
@@ -102,6 +110,9 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
                     intent.putExtra("videoFileList", localVideo.videoFileList);
                     intent.putExtra("danmakuFileList", localVideo.danmakuFileList);
                     intent.putExtra("title", localVideo.title);
+                    if (localVideo.replyFile != null) {
+                        intent.putExtra("replyFile", localVideo.replyFile);
+                    }
                     context.startActivity(intent);
                 }
             });
@@ -140,24 +151,48 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     public static class LocalVideoHolder extends RecyclerView.ViewHolder {
         final TextView title;
         final TextView extra;
+        final TextView btnLocalReply;
         final ImageView cover;
 
         public LocalVideoHolder(@NonNull View itemView) {
             super(itemView);
             title = itemView.findViewById(R.id.text_title);
             extra = itemView.findViewById(R.id.text_extra);
+            btnLocalReply = itemView.findViewById(R.id.btn_local_reply);
             cover = itemView.findViewById(R.id.img_cover);
         }
 
         @SuppressLint("SetTextI18n")
         public void showLocalVideo(LocalVideo videoCard, Context context) {
             title.setText(videoCard.title);
-            String size = String.format(Locale.CHINA, "%.2f", videoCard.size / 1000000f) + "MB";
-            extra.setText(size);
+            String sizeText = ReplyCacheUtil.formatSize(videoCard.size);
+            if (!videoCard.hasMedia && videoCard.replyFile != null) {
+                extra.setText("仅评论 · " + videoCard.replyCount + "条 · " + sizeText);
+            } else if (videoCard.replyFile != null) {
+                extra.setText(sizeText + " · 评论" + videoCard.replyCount + "条");
+            } else {
+                extra.setText(sizeText);
+            }
+
+            if (videoCard.replyFile != null) {
+                btnLocalReply.setVisibility(View.VISIBLE);
+                btnLocalReply.setText("查看评论(" + videoCard.replyCount + ")");
+                btnLocalReply.setOnClickListener(v -> {
+                    Intent intent = new Intent(context, LocalReplyActivity.class);
+                    intent.putExtra("replyFile", videoCard.replyFile);
+                    intent.putExtra("title", videoCard.title);
+                    context.startActivity(intent);
+                });
+            } else {
+                btnLocalReply.setVisibility(View.GONE);
+                btnLocalReply.setOnClickListener(null);
+            }
 
             try {
                 Glide.with(BiliTerminal.context).asDrawable().load(videoCard.cover)
                         .transition(GlideUtil.getTransitionOptions())
+                        .placeholder(R.mipmap.placeholder)
+                        .error(R.mipmap.placeholder)
                         .apply(RequestOptions.bitmapTransform(new RoundedCorners(ToolsUtil.dp2px(5))))
                         .diskCacheStrategy(DiskCacheStrategy.NONE)
                         .into(cover);

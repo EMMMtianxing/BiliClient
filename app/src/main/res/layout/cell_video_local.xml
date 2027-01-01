@@ -54,6 +54,21 @@
                     android:alpha="0.75"
                     android:text="11.4M"
                     android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btn_local_reply"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/background_grey_cardview"
+                    android:paddingLeft="8dp"
+                    android:paddingTop="3dp"
+                    android:paddingRight="8dp"
+                    android:paddingBottom="3dp"
+                    android:text="查看评论"
+                    android:textColor="#FE679A"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
         </LinearLayout>

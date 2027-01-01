@@ -19,6 +19,7 @@ import com.RobinNotBad.BiliClient.ui.widget.recycler.CustomLinearManager;
 import com.RobinNotBad.BiliClient.util.CenterThreadPool;
 import com.RobinNotBad.BiliClient.util.FileUtil;
 import com.RobinNotBad.BiliClient.util.MsgUtil;
+import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public class LocalPageChooseActivity extends BaseActivity {
                     pageList.remove(position);
                     videoFileList.remove(position);
                     danmakuFileList.remove(position);
-                    if (pageList.isEmpty())
+                    if (pageList.isEmpty() && !ReplyCacheUtil.hasCachedReplies(videoPath))
                         FileUtil.deleteFolder(videoPath);
                 });
 

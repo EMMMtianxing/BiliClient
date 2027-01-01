@@ -21,6 +21,7 @@ import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.target.Target;
 import com.github.chrisbanes.photoview.PhotoView;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,6 +39,11 @@ public class ImageViewerActivity extends BaseActivity {
         setContentView(R.layout.activity_image_viewer);
         Intent intent = getIntent();
         ArrayList<String> imageList = intent.getStringArrayListExtra("imageList");
+        if (imageList == null || imageList.isEmpty()) {
+            MsgUtil.showMsg("没有可查看的图片");
+            finish();
+            return;
+        }
 
         PhotoViewpager viewPager = findViewById(R.id.viewPager);
         TextView textView = findViewById(R.id.text_page);
@@ -46,10 +52,15 @@ public class ImageViewerActivity extends BaseActivity {
 
         ImageButton download = findViewById(R.id.btn_download);
         download.setOnClickListener(v -> {
+            String currentUrl = imageList.get(viewPager.getCurrentItem());
+            if (currentUrl == null || (!currentUrl.startsWith("http://") && !currentUrl.startsWith("https://"))) {
+                MsgUtil.showMsg("该图片已在本地缓存");
+                return;
+            }
             long time_now = System.currentTimeMillis();
             if (time_now - longClickTimestamp < 3000) {
                 Intent intent1 = new Intent(this, DownloadActivity.class)
-                        .putExtra("link", imageList.get(viewPager.getCurrentItem()))
+                        .putExtra("link", currentUrl)
                         .putExtra("path", FileUtil.getPicturePath().getAbsolutePath())
                         .putExtra("type", 0);
                 startActivity(intent1);
@@ -60,8 +71,12 @@ public class ImageViewerActivity extends BaseActivity {
         for (int i = 0; i < imageList.size(); i++) {
             PhotoView photoView = new PhotoView(this);
             try {
+                String imgSource = imageList.get(i);
+                Object loadTarget = (imgSource != null && (imgSource.startsWith("http://") || imgSource.startsWith("https://")))
+                        ? GlideUtil.url_hq(imgSource)
+                        : new File(imgSource);
                 Glide.with(this).asDrawable()
-                        .load(GlideUtil.url_hq(imageList.get(i)))  //让b站自己压缩一下以加速获取
+                        .load(loadTarget)  //远程图片走压缩，本地缓存图片直接加载文件
                         .transition(GlideUtil.getTransitionOptions())
                         .override(Target.SIZE_ORIGINAL)//override这一项一定要加，这样才会显示原图，不然一放大就糊成使
                         .diskCacheStrategy(DiskCacheStrategy.NONE)

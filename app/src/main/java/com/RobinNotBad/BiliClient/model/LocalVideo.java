@@ -10,6 +10,9 @@ public class LocalVideo {
     public ArrayList<String> danmakuFileList;
     public ArrayList<Long> sizeList;
     public long size;
+    public String replyFile;
+    public int replyCount;
+    public boolean hasMedia;
 
     public LocalVideo() {
     }

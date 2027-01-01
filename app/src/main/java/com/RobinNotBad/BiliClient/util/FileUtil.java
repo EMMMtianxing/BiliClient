@@ -16,6 +16,7 @@ import com.RobinNotBad.BiliClient.BiliTerminal;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.Objects;
@@ -40,24 +41,61 @@ public class FileUtil {
         }
 
         File[] templist = folder.listFiles();
-        assert templist != null;
-        for (File file : templist) {
-            if (file.isFile()) {   //如果该项是文件，直接删除
-                file.delete();
-            } else {    //如果该项是目录
-                if (Objects.requireNonNull(file.listFiles()).length != 0)
-                    deleteFolder(file);    //如果子文件夹不是空的，继续扫描下去，实现套娃效果
+        if (templist != null) {
+            for (File file : templist) {
+                if (file.isFile()) {   //如果该项是文件，直接删除
+                    file.delete();
+                } else {    //如果该项是目录
+                    deleteFolder(file);    //递归删除子目录（含空目录）
+                }
+                Log.e("debug", file.toString());
             }
-            Log.e("debug", file.toString());
         }
         folder.delete();
     }
 
+    public static long getFolderSize(File folder) {
+        if (folder == null || !folder.exists()) return 0;
+        if (folder.isFile()) return folder.length();
+        long total = 0;
+        File[] files = folder.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                total += getFolderSize(file);
+            }
+        }
+        return total;
+    }
+
+    public static boolean writeString(File file, String content) {
+        if (file == null || content == null) return false;
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
+        FileOutputStream fos = null;
+        try {
+            fos = new FileOutputStream(file);
+            fos.write(content.getBytes("UTF-8"));
+            fos.flush();
+            return true;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        } finally {
+            if (fos != null) {
+                try {
+                    fos.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     public static String readString(File file) {
         if (file == null || !file.exists() || !file.canRead() || !file.isFile()) return null;
+        FileInputStream inputStream = null;
         try {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            FileInputStream inputStream = new FileInputStream(file);
+            inputStream = new FileInputStream(file);
             FileChannel channel = inputStream.getChannel();
             ByteBuffer buffer = ByteBuffer.allocate(1 << 13);
             int i;
@@ -66,10 +104,17 @@ public class FileUtil {
                 outputStream.write(buffer.array(), 0, i);
                 buffer.clear();
             }
-            return outputStream.toString();
+            return outputStream.toString("UTF-8");
         } catch (Exception e) {
             e.printStackTrace();
             return null;
+        } finally {
+            if (inputStream != null) {
+                try {
+                    inputStream.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 

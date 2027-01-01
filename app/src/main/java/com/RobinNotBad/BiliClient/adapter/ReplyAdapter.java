@@ -28,6 +28,7 @@ import com.RobinNotBad.BiliClient.activity.ImageViewerActivity;
 import com.RobinNotBad.BiliClient.activity.reply.ReplyInfoActivity;
 import com.RobinNotBad.BiliClient.activity.reply.WriteReplyActivity;
 import com.RobinNotBad.BiliClient.activity.user.info.UserInfoActivity;
+import com.RobinNotBad.BiliClient.activity.video.local.LocalReplyInfoActivity;
 import com.RobinNotBad.BiliClient.api.ReplyApi;
 import com.RobinNotBad.BiliClient.listener.OnItemClickListener;
 import com.RobinNotBad.BiliClient.model.Reply;
@@ -46,6 +47,7 @@ import com.google.android.material.button.MaterialButton;
 
 import org.json.JSONException;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 
@@ -57,6 +59,9 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
     public boolean isDetail = false;
     public boolean isManager = false;
+    public boolean isOffline = false;
+    public String offlineReplyFile = null;
+    public String offlineHeaderText = null;
     public long count = -1;
     final Context context;
     final ArrayList<Reply> replyList;
@@ -101,28 +106,44 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, @SuppressLint("RecyclerView") int position) {
         if (holder instanceof WriteReply) {
             WriteReply writeReply = (WriteReply) holder;
-            writeReply.write_reply.setOnClickListener(view -> {
-                Intent intent = new Intent();
-                intent.setClass(context, WriteReplyActivity.class);
-                intent.putExtra("oid", oid);
-                intent.putExtra("rpid", root);
-                intent.putExtra("parent", root);
-                intent.putExtra("parentSender", "");
-                intent.putExtra("replyType", replyType);
-                context.startActivity(intent);
-            });
-            String[] sorts = {"未知排序", "未知排序", "时间排序", "热度排序"};
-            if (isDetail) {
+            if (isOffline) {
+                writeReply.write_reply.setVisibility(View.GONE);
                 writeReply.sort.setVisibility(View.GONE);
-                writeReply.count_label.setVisibility(View.GONE);
+                writeReply.count_label.setVisibility(View.VISIBLE);
+                if (!TextUtils.isEmpty(offlineHeaderText)) {
+                    writeReply.count_label.setText(offlineHeaderText);
+                } else if (isDetail) {
+                    writeReply.count_label.setText("已缓存 " + Math.max(0, replyList.size() - 1) + " 条楼中楼回复");
+                } else {
+                    writeReply.count_label.setText("已缓存 " + replyList.size() + " 条热门评论");
+                }
             } else {
-                writeReply.sort.setText(sorts[sort]);
-                writeReply.sort.setOnClickListener(view -> {
-                    if (this.listener != null)
-                        listener.onItemClick(0);
-                    writeReply.sort.setText(sorts[sort]);
+                writeReply.write_reply.setVisibility(View.VISIBLE);
+                writeReply.write_reply.setOnClickListener(view -> {
+                    Intent intent = new Intent();
+                    intent.setClass(context, WriteReplyActivity.class);
+                    intent.putExtra("oid", oid);
+                    intent.putExtra("rpid", root);
+                    intent.putExtra("parent", root);
+                    intent.putExtra("parentSender", "");
+                    intent.putExtra("replyType", replyType);
+                    context.startActivity(intent);
                 });
-                writeReply.count_label.setText("共" + count + "条评论");
+                String[] sorts = {"未知排序", "未知排序", "时间排序", "热度排序"};
+                if (isDetail) {
+                    writeReply.sort.setVisibility(View.GONE);
+                    writeReply.count_label.setVisibility(View.GONE);
+                } else {
+                    writeReply.sort.setVisibility(View.VISIBLE);
+                    writeReply.count_label.setVisibility(View.VISIBLE);
+                    writeReply.sort.setText(sorts[sort]);
+                    writeReply.sort.setOnClickListener(view -> {
+                        if (this.listener != null)
+                            listener.onItemClick(0);
+                        writeReply.sort.setText(sorts[sort]);
+                    });
+                    writeReply.count_label.setText("共" + count + "条评论");
+                }
             }
         }
         if (holder instanceof ReplyHolder) {
@@ -140,7 +161,10 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             if (reply == null || reply.sender == null)
                 return;
 
-            if (!GlideUtil.url(reply.sender.avatar).equals(replyHolder.lastAvatarUrl)) {
+            if (isOffline) {
+                replyHolder.lastAvatarUrl = null;
+                replyHolder.replyAvatar.setImageResource(R.mipmap.akari);
+            } else if (!GlideUtil.url(reply.sender.avatar).equals(replyHolder.lastAvatarUrl)) {
                 replyHolder.lastAvatarUrl = GlideUtil.url(reply.sender.avatar);
                 Glide.with(BiliTerminal.context).asDrawable().load(GlideUtil.url(reply.sender.avatar))
                         .transition(GlideUtil.getTransitionOptions())
@@ -215,13 +239,26 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
                         ContextCompat.getDrawable(context, R.drawable.icon_reply_like0), null, null, null);
             }
 
-            if (reply.childCount != 0 && !(realPosition == 0 && isDetail)) {
+            boolean hasChildren = (reply.childCount != 0 || (reply.cachedChildList != null && !reply.cachedChildList.isEmpty()))
+                    && !(realPosition == 0 && isDetail);
+            if (hasChildren) {
                 replyHolder.childReplyCard.setVisibility(View.VISIBLE);
 
-                if (reply.upReplied)
-                    replyHolder.childCount.setText("UP主在内 共" + reply.childCount + "条回复");
-                else
-                    replyHolder.childCount.setText("共" + reply.childCount + "条回复");
+                if (isOffline) {
+                    int cachedChildren = reply.cachedChildList != null ? reply.cachedChildList.size()
+                            : (reply.childMsgList != null ? reply.childMsgList.size() : 0);
+                    String prefix = reply.upReplied ? "UP主在内 " : "";
+                    if (reply.childCount > cachedChildren && cachedChildren > 0) {
+                        replyHolder.childCount.setText(prefix + "已缓存" + cachedChildren + "/" + reply.childCount + "条回复");
+                    } else {
+                        replyHolder.childCount.setText(prefix + "共" + Math.max(reply.childCount, cachedChildren) + "条回复");
+                    }
+                } else {
+                    if (reply.upReplied)
+                        replyHolder.childCount.setText("UP主在内 共" + reply.childCount + "条回复");
+                    else
+                        replyHolder.childCount.setText("共" + reply.childCount + "条回复");
+                }
 
                 if (reply.childMsgList != null && replyHolder.childReplies != null) {
                     int childCount = reply.childMsgList.size();
@@ -277,10 +314,12 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
                 replyHolder.imageCard.setVisibility(View.VISIBLE);
                 replyHolder.imageCount.setVisibility(View.VISIBLE);
 
-                String firstImageUrl = GlideUtil.url(reply.pictureList.get(0));
-                if (!firstImageUrl.equals(replyHolder.lastImageUrl)) {
-                    replyHolder.lastImageUrl = firstImageUrl;
-                    Glide.with(BiliTerminal.context).asDrawable().load(firstImageUrl)
+                String rawFirstImage = reply.pictureList.get(0);
+                String firstImageKey = isOffline ? rawFirstImage : GlideUtil.url(rawFirstImage);
+                if (!firstImageKey.equals(replyHolder.lastImageUrl)) {
+                    replyHolder.lastImageUrl = firstImageKey;
+                    Object loadSource = isOffline ? new File(rawFirstImage) : firstImageKey;
+                    Glide.with(BiliTerminal.context).asDrawable().load(loadSource)
                             .transition(GlideUtil.getTransitionOptions())
                             .placeholder(R.mipmap.placeholder)
                             .format(DecodeFormat.PREFER_RGB_565)
@@ -288,7 +327,11 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
                             .into(replyHolder.imageCard);
                 }
 
-                replyHolder.imageCount.setText("共" + reply.pictureList.size() + "张图片");
+                if (isOffline && reply.skippedPictureCount > 0) {
+                    replyHolder.imageCount.setText("共" + reply.pictureList.size() + "张图片（跳过" + reply.skippedPictureCount + "张大图）");
+                } else {
+                    replyHolder.imageCount.setText("共" + reply.pictureList.size() + "张图片");
+                }
                 replyHolder.imageCard.setOnClickListener(view -> {
                     Intent intent = new Intent();
                     intent.setClass(context, ImageViewerActivity.class);
@@ -306,131 +349,142 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
                 replyHolder.message.setOnClickListener((view) -> startReplyInfoActivity(reply));
             }
 
-            replyHolder.replyAvatar.setOnClickListener(view -> {
-                Intent intent = new Intent();
-                intent.setClass(context, UserInfoActivity.class);
-                intent.putExtra("mid", reply.sender.mid);
-                context.startActivity(intent);
-            });
-
-            replyHolder.likeCount.setOnClickListener(view -> CenterThreadPool.run(() -> {
-                if (SharedPreferencesUtil.getLong(SharedPreferencesUtil.mid, 0) == 0) {
-                    ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("还没有登录喵~"));
-                    return;
-                }
-                if (!reply.liked) {
-                    try {
-                        if (ReplyApi.likeReply(oid, reply.rpid, true) == 0) {
-                            reply.liked = true;
-                            ((Activity) context).runOnUiThread(() -> {
-                                MsgUtil.showMsg("点赞成功");
-                                replyHolder.likeCount.setText(toWan(++reply.likeCount));
-                                replyHolder.likeCount.setTextColor(Color.rgb(0xfe, 0x67, 0x9a));
-                                replyHolder.likeCount.setCompoundDrawablesWithIntrinsicBounds(
-                                        ContextCompat.getDrawable(context, R.drawable.icon_reply_like1), null, null,
-                                        null);
-                            });
-                        } else
-                            ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("点赞失败"));
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                    } catch (JSONException e) {
-                        e.printStackTrace();
-                    }
-                } else {
-                    try {
-                        if (ReplyApi.likeReply(oid, reply.rpid, false) == 0) {
-                            reply.liked = false;
-                            ((Activity) context).runOnUiThread(() -> {
-                                MsgUtil.showMsg("取消成功");
-                                replyHolder.likeCount.setText(toWan(--reply.likeCount));
-                                replyHolder.likeCount.setTextColor(Color.rgb(0xff, 0xff, 0xff));
-                                replyHolder.likeCount.setCompoundDrawablesWithIntrinsicBounds(
-                                        ContextCompat.getDrawable(context, R.drawable.icon_reply_like0), null, null,
-                                        null);
-                            });
-                        } else
-                            ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("取消失败"));
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                    } catch (JSONException e) {
-                        e.printStackTrace();
-                    }
-                }
-            }));
-
-            // 删除按钮
-            if (isManager || reply.sender.mid == SharedPreferencesUtil.getLong("mid", 0)) {
-                View.OnClickListener onDeleteClick = view -> MsgUtil.showMsg("长按删除");
-                replyHolder.item_reply_delete.setOnClickListener(onDeleteClick);
-                View.OnLongClickListener onDeleteLongClick = new View.OnLongClickListener() {
-                    private int longClickPosition = -1;
-                    private long longClickTime = -1;
-
-                    @Override
-                    public boolean onLongClick(View view) {
-                        long currentTime = System.currentTimeMillis();
-                        if (longClickPosition == realPosition && currentTime - longClickTime < 6000) {
-                            CenterThreadPool.run(() -> {
-                                try {
-                                    int result = ReplyApi.deleteReply(oid, reply.rpid, replyType);
-                                    if (result == 0) {
-                                        replyList.remove(realPosition);
-                                        ((Activity) context).runOnUiThread(() -> {
-                                            notifyItemRemoved(position);
-                                            notifyItemRangeChanged(position, replyList.size() - position);
-                                            longClickPosition = -1;
-                                            MsgUtil.showMsg("删除成功~");
-                                            if (realPosition == 0 && isDetail) {
-                                                ((Activity) context).finish();
-                                            }
-                                        });
-                                    } else {
-                                        String msg = "操作失败：" + result;
-                                        switch (result) {
-                                            case -404:
-                                                msg = "没有这条评论！";
-                                                break;
-                                            case -403:
-                                                msg = "权限不足！";
-                                                break;
-                                        }
-                                        String finalMsg = msg;
-                                        ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg(finalMsg));
-                                    }
-                                } catch (Exception e) {
-                                    ((Activity) context).runOnUiThread(() -> MsgUtil.err(e));
-                                }
-                            });
-                        } else {
-                            longClickPosition = realPosition;
-                            longClickTime = currentTime;
-                            MsgUtil.showMsg("再次长按删除");
-                        }
-                        return true;
-                    }
-                };
-                replyHolder.item_reply_delete.setOnLongClickListener(onDeleteLongClick);
-                replyHolder.item_reply_delete.setVisibility(View.VISIBLE);
-            } else
+            if (isOffline) {
+                replyHolder.replyAvatar.setOnClickListener(view -> MsgUtil.showMsg("离线缓存模式暂不支持查看主页"));
+                replyHolder.likeCount.setOnClickListener(view -> MsgUtil.showMsg("离线缓存模式暂不支持点赞"));
+                replyHolder.dislikeBtn.setVisibility(View.GONE);
                 replyHolder.item_reply_delete.setVisibility(View.GONE);
+                replyHolder.replyBtn.setVisibility(View.GONE);
+            } else {
+                replyHolder.dislikeBtn.setVisibility(View.VISIBLE);
+                replyHolder.replyBtn.setVisibility(View.VISIBLE);
 
-            // 回复按钮
-            replyHolder.replyBtn.setOnClickListener(view -> {
-                boolean noParent = isDetail && realPosition == 0;
-                Intent intent = new Intent();
-                intent.setClass(context, WriteReplyActivity.class);
-                intent.putExtra("oid", oid);
-                intent.putExtra("rpid", noParent ? root : reply.rpid);
-                intent.putExtra("parent", noParent ? root : reply.rpid);
-                intent.putExtra("replyType", replyType);
-                intent.putExtra("pos", realPosition);
-                if (root != 0 && !noParent)
-                    intent.putExtra("parentSender", reply.sender.name);
-                else
-                    intent.putExtra("parentSender", "");
-                context.startActivity(intent);
-            });
+                replyHolder.replyAvatar.setOnClickListener(view -> {
+                    Intent intent = new Intent();
+                    intent.setClass(context, UserInfoActivity.class);
+                    intent.putExtra("mid", reply.sender.mid);
+                    context.startActivity(intent);
+                });
+
+                replyHolder.likeCount.setOnClickListener(view -> CenterThreadPool.run(() -> {
+                    if (SharedPreferencesUtil.getLong(SharedPreferencesUtil.mid, 0) == 0) {
+                        ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("还没有登录喵~"));
+                        return;
+                    }
+                    if (!reply.liked) {
+                        try {
+                            if (ReplyApi.likeReply(oid, reply.rpid, true) == 0) {
+                                reply.liked = true;
+                                ((Activity) context).runOnUiThread(() -> {
+                                    MsgUtil.showMsg("点赞成功");
+                                    replyHolder.likeCount.setText(toWan(++reply.likeCount));
+                                    replyHolder.likeCount.setTextColor(Color.rgb(0xfe, 0x67, 0x9a));
+                                    replyHolder.likeCount.setCompoundDrawablesWithIntrinsicBounds(
+                                            ContextCompat.getDrawable(context, R.drawable.icon_reply_like1), null, null,
+                                            null);
+                                });
+                            } else
+                                ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("点赞失败"));
+                        } catch (IOException e) {
+                            e.printStackTrace();
+                        } catch (JSONException e) {
+                            e.printStackTrace();
+                        }
+                    } else {
+                        try {
+                            if (ReplyApi.likeReply(oid, reply.rpid, false) == 0) {
+                                reply.liked = false;
+                                ((Activity) context).runOnUiThread(() -> {
+                                    MsgUtil.showMsg("取消成功");
+                                    replyHolder.likeCount.setText(toWan(--reply.likeCount));
+                                    replyHolder.likeCount.setTextColor(Color.rgb(0xff, 0xff, 0xff));
+                                    replyHolder.likeCount.setCompoundDrawablesWithIntrinsicBounds(
+                                            ContextCompat.getDrawable(context, R.drawable.icon_reply_like0), null, null,
+                                            null);
+                                });
+                            } else
+                                ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg("取消失败"));
+                        } catch (IOException e) {
+                            e.printStackTrace();
+                        } catch (JSONException e) {
+                            e.printStackTrace();
+                        }
+                    }
+                }));
+
+                // 删除按钮
+                if (isManager || reply.sender.mid == SharedPreferencesUtil.getLong("mid", 0)) {
+                    View.OnClickListener onDeleteClick = view -> MsgUtil.showMsg("长按删除");
+                    replyHolder.item_reply_delete.setOnClickListener(onDeleteClick);
+                    View.OnLongClickListener onDeleteLongClick = new View.OnLongClickListener() {
+                        private int longClickPosition = -1;
+                        private long longClickTime = -1;
+
+                        @Override
+                        public boolean onLongClick(View view) {
+                            long currentTime = System.currentTimeMillis();
+                            if (longClickPosition == realPosition && currentTime - longClickTime < 6000) {
+                                CenterThreadPool.run(() -> {
+                                    try {
+                                        int result = ReplyApi.deleteReply(oid, reply.rpid, replyType);
+                                        if (result == 0) {
+                                            replyList.remove(realPosition);
+                                            ((Activity) context).runOnUiThread(() -> {
+                                                notifyItemRemoved(position);
+                                                notifyItemRangeChanged(position, replyList.size() - position);
+                                                longClickPosition = -1;
+                                                MsgUtil.showMsg("删除成功~");
+                                                if (realPosition == 0 && isDetail) {
+                                                    ((Activity) context).finish();
+                                                }
+                                            });
+                                        } else {
+                                            String msg = "操作失败：" + result;
+                                            switch (result) {
+                                                case -404:
+                                                    msg = "没有这条评论！";
+                                                    break;
+                                                case -403:
+                                                    msg = "权限不足！";
+                                                    break;
+                                            }
+                                            String finalMsg = msg;
+                                            ((Activity) context).runOnUiThread(() -> MsgUtil.showMsg(finalMsg));
+                                        }
+                                    } catch (Exception e) {
+                                        ((Activity) context).runOnUiThread(() -> MsgUtil.err(e));
+                                    }
+                                });
+                            } else {
+                                longClickPosition = realPosition;
+                                longClickTime = currentTime;
+                                MsgUtil.showMsg("再次长按删除");
+                            }
+                            return true;
+                        }
+                    };
+                    replyHolder.item_reply_delete.setOnLongClickListener(onDeleteLongClick);
+                    replyHolder.item_reply_delete.setVisibility(View.VISIBLE);
+                } else
+                    replyHolder.item_reply_delete.setVisibility(View.GONE);
+
+                // 回复按钮
+                replyHolder.replyBtn.setOnClickListener(view -> {
+                    boolean noParent = isDetail && realPosition == 0;
+                    Intent intent = new Intent();
+                    intent.setClass(context, WriteReplyActivity.class);
+                    intent.putExtra("oid", oid);
+                    intent.putExtra("rpid", noParent ? root : reply.rpid);
+                    intent.putExtra("parent", noParent ? root : reply.rpid);
+                    intent.putExtra("replyType", replyType);
+                    intent.putExtra("pos", realPosition);
+                    if (root != 0 && !noParent)
+                        intent.putExtra("parentSender", reply.sender.name);
+                    else
+                        intent.putExtra("parentSender", "");
+                    context.startActivity(intent);
+                });
+            }
         }
     }
 
@@ -447,6 +501,23 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     public void startReplyInfoActivity(Reply reply) {
         if (reply == null)
             return;
+        if (isOffline) {
+            if (TextUtils.isEmpty(offlineReplyFile)) {
+                MsgUtil.showMsg("评论缓存文件路径缺失");
+                return;
+            }
+            if ((reply.cachedChildList == null || reply.cachedChildList.isEmpty())
+                    && (reply.childMsgList == null || reply.childMsgList.isEmpty())) {
+                MsgUtil.showMsg("该评论暂无已缓存的楼中楼回复");
+                return;
+            }
+            Intent intent = new Intent(context, LocalReplyInfoActivity.class);
+            intent.putExtra("replyFile", offlineReplyFile);
+            intent.putExtra("rpid", reply.rpid);
+            intent.putExtra("up_mid", up_mid);
+            context.startActivity(intent);
+            return;
+        }
         long rpid = reply.rpid;
         long oid = reply.oid;
         Intent intent = new Intent();

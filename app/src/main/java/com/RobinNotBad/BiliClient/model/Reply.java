@@ -13,6 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.Serializable;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -37,6 +38,8 @@ public class Reply implements Serializable {
     public int childCount;
     public boolean isDynamic;
     public ArrayList<Reply> childMsgList = new ArrayList<>();
+    public ArrayList<Reply> cachedChildList = new ArrayList<>();
+    public int skippedPictureCount = 0;
     public boolean isTop;
 
     public Reply() {
@@ -48,44 +51,62 @@ public class Reply implements Serializable {
      * @throws JSONException json解析异常
      */
     public Reply(boolean isRoot, JSONObject replyJson) throws JSONException {
+        this(isRoot, replyJson, false, null);
+    }
+
+    /**
+     * @param isRoot      是否是根评论
+     * @param replyJson   评论json对象
+     * @param offline     是否从本地离线缓存构建（跳过网络表情拉取，优先使用本地缓存配图与楼中楼）
+     * @param cacheFolder 缓存根目录（用于解析相对路径的本地配图）
+     * @throws JSONException json解析异常
+     */
+    public Reply(boolean isRoot, JSONObject replyJson, boolean offline, File cacheFolder) throws JSONException {
         this.rpid = replyJson.getLong("rpid");
         this.oid = replyJson.getLong("oid");
-        this.root = replyJson.getLong("root");
-        this.parent = replyJson.getLong("parent");
+        this.root = replyJson.optLong("root", 0);
+        this.parent = replyJson.optLong("parent", 0);
         this.sender = new UserInfo(replyJson.getJSONObject("member"));
 
         JSONObject content = replyJson.getJSONObject("content");
 
-        JSONObject replyCtrl = replyJson.getJSONObject("reply_control");
-        long ctime = replyJson.getLong("ctime") * 1000;
+        JSONObject replyCtrl = replyJson.optJSONObject("reply_control");
+        long ctime = replyJson.optLong("ctime", 0) * 1000;
 
         String time;
-        if (System.currentTimeMillis() - ctime < 3 * 24 * 60 * 60 * 1000 && replyCtrl.has("time_desc")) {
+        if (!offline && System.currentTimeMillis() - ctime < 3 * 24 * 60 * 60 * 1000 && replyCtrl != null && !replyCtrl.isNull("time_desc")) {
             time = replyCtrl.getString("time_desc");
-        } else {
+        } else if (ctime > 0) {
             time = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.SIMPLIFIED_CHINESE).format(ctime);
+        } else {
+            time = (replyCtrl != null && !replyCtrl.isNull("time_desc")) ? replyCtrl.optString("time_desc", "") : "";
         }
 
-        if (replyCtrl.has("location")) {
-            time += " | IP:" + replyCtrl.getString("location").substring(5);  //这字符串还是切割一下吧不然太长了，只留个地址，前缀去了
+        if (replyCtrl != null && !replyCtrl.isNull("location")) {
+            String loc = replyCtrl.optString("location", "");
+            if (loc.length() > 5) {
+                time += " | IP:" + loc.substring(5);  //这字符串还是切割一下吧不然太长了，只留个地址，前缀去了
+            } else if (!loc.isEmpty()) {
+                time += " | " + loc;
+            }
         }
         this.pubTime = time;
 
-        if (replyCtrl.has("is_up_top")) {
-            if (replyCtrl.getBoolean("is_up_top")) {
+        if (replyCtrl != null && replyCtrl.has("is_up_top")) {
+            if (replyCtrl.optBoolean("is_up_top", false)) {
                 this.isTop = true;
             }
         }
 
         SpannableStringBuilder messageSpannable = new SpannableStringBuilder((isTop ? TOP_TIP : "")
-                + StringUtil.htmlToString(content.getString("message")));
+                + StringUtil.htmlToString(content.optString("message", "")));
 
         if (isTop) StringUtil.setTopSpan(messageSpannable);
 
-        this.likeCount = replyJson.getInt("like");
-        this.liked = replyJson.getInt("action") == 1;
+        this.likeCount = replyJson.optInt("like", 0);
+        this.liked = replyJson.optInt("action", 0) == 1;
 
-        if (content.has("emote") && !content.isNull("emote")) {
+        if (!offline && content.has("emote") && !content.isNull("emote")) {
             ArrayList<Emote> emoteList = new ArrayList<>();
             JSONObject emoteJson = content.getJSONObject("emote");
             ArrayList<String> emoteKeys = JsonUtil.getJsonKeys(emoteJson);
@@ -102,24 +123,48 @@ public class Reply implements Serializable {
             EmoteUtil.textReplaceEmote(messageSpannable.toString(), emoteList, 1.0f, BiliTerminal.context, messageSpannable);
         }
 
-        StringUtil.setLink(messageSpannable);
+        if (!offline) {
+            StringUtil.setLink(messageSpannable);
 
-        if (content.has("at_name_to_mid") && !content.isNull("at_name_to_mid")) {
-            JSONObject jsonObject = content.getJSONObject("at_name_to_mid");
-            Iterator<String> keys = jsonObject.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                long val = jsonObject.getLong(key);
-                StringUtil.setSingleAt(messageSpannable, key, val);
+            if (content.has("at_name_to_mid") && !content.isNull("at_name_to_mid")) {
+                JSONObject jsonObject = content.getJSONObject("at_name_to_mid");
+                Iterator<String> keys = jsonObject.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    long val = jsonObject.getLong(key);
+                    StringUtil.setSingleAt(messageSpannable, key, val);
+                }
             }
         }
 
-        JSONObject upAction = replyJson.getJSONObject("up_action");
-        this.upLiked = upAction.getBoolean("like");
-        this.upReplied = upAction.getBoolean("reply");
+        JSONObject upAction = replyJson.optJSONObject("up_action");
+        if (upAction != null) {
+            this.upLiked = upAction.optBoolean("like", false);
+            this.upReplied = upAction.optBoolean("reply", false);
+        }
 
-
-        if (isRoot) {
+        if (offline) {
+            this.skippedPictureCount = replyJson.optInt("_skipped_picture_count", 0);
+            if (replyJson.has("_local_pictures") && !replyJson.isNull("_local_pictures") && cacheFolder != null) {
+                ArrayList<String> localPics = new ArrayList<>();
+                JSONArray picArr = replyJson.getJSONArray("_local_pictures");
+                for (int j = 0; j < picArr.length(); j++) {
+                    String relPath = picArr.optString(j, "");
+                    if (!relPath.isEmpty()) {
+                        File picFile = new File(cacheFolder, relPath);
+                        if (picFile.exists() && picFile.isFile()) {
+                            localPics.add(picFile.getAbsolutePath());
+                        }
+                    }
+                }
+                this.pictureList = localPics;
+            }
+            if (this.pictureList.isEmpty() && this.skippedPictureCount > 0) {
+                messageSpannable.append("\n[原评论含")
+                        .append(String.valueOf(this.skippedPictureCount))
+                        .append("张图片，因体积过大未缓存]");
+            }
+        } else if (isRoot) {
             if (content.has("pictures") && !content.isNull("pictures")) {
                 ArrayList<String> pictureList = new ArrayList<>();
                 JSONArray pictures = content.getJSONArray("pictures");
@@ -129,17 +174,38 @@ public class Reply implements Serializable {
                 }
                 this.pictureList = pictureList;
             }
+        }
 
-            this.childCount = replyJson.getInt("rcount");
+        if (isRoot) {
+            this.childCount = replyJson.optInt("rcount", 0);
 
-            if (replyJson.has("replies") && !replyJson.isNull("replies")) {
+            if (offline && replyJson.has("_cached_children") && !replyJson.isNull("_cached_children")) {
+                ArrayList<Reply> fullChildList = new ArrayList<>();
+                JSONArray cachedChildren = replyJson.getJSONArray("_cached_children");
+                for (int j = 0; j < cachedChildren.length(); j++) {
+                    try {
+                        fullChildList.add(new Reply(false, cachedChildren.getJSONObject(j), true, cacheFolder));
+                    } catch (Exception ignored) {
+                    }
+                }
+                this.cachedChildList = fullChildList;
+                ArrayList<Reply> previewList = new ArrayList<>();
+                int previewLimit = Math.min(3, fullChildList.size());
+                for (int j = 0; j < previewLimit; j++) {
+                    previewList.add(fullChildList.get(j));
+                }
+                this.childMsgList = previewList;
+            } else if (replyJson.has("replies") && !replyJson.isNull("replies")) {
                 ArrayList<Reply> childMsgList = new ArrayList<>();
                 JSONArray childReplies = replyJson.getJSONArray("replies");
                 for (int j = 0; j < childReplies.length(); j++) {
                     JSONObject childReply = childReplies.getJSONObject(j);
-                    childMsgList.add(new Reply(false, childReply));
+                    childMsgList.add(new Reply(false, childReply, offline, cacheFolder));
                 }
                 this.childMsgList = childMsgList;
+                if (offline) {
+                    this.cachedChildList = new ArrayList<>(childMsgList);
+                }
             }
         }
 

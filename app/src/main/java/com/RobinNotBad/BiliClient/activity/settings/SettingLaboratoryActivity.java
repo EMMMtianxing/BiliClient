@@ -40,6 +40,18 @@ public class SettingLaboratoryActivity extends RefreshListActivity {
                 add(new SettingSection("input_string", "图片下载路径", "save_path_pictures",
                         getString(R.string.setting_lab_path_pictures), FileUtil.getPicturePath().toString()));
 
+                add(new SettingSection("title", "评论区下载", "", "", ""));
+                add(new SettingSection("switch", "启用评论区缓存", SharedPreferencesUtil.REPLY_CACHE_ENABLE,
+                        "开启后在视频主页缓存按钮附近显示「缓存评论」入口，支持离线查看热门评论区", "true"));
+                add(new SettingSection("input_int", "热门评论缓存条数", SharedPreferencesUtil.REPLY_CACHE_MAX_COUNT,
+                        "按热门排序最多缓存的根评论条数（默认50条，不足则有多少缓存多少，范围1~200）", "50"));
+                add(new SettingSection("switch", "缓存楼中楼回复", SharedPreferencesUtil.REPLY_CACHE_CHILD_ENABLE,
+                        "缓存评论区时同步拉取每条热门评论下的楼中楼回复（单楼最多20条）", "true"));
+                add(new SettingSection("switch", "缓存评论配图", SharedPreferencesUtil.REPLY_CACHE_IMAGE_ENABLE,
+                        "下载评论区配图供离线查看，单张超过体积上限的图片会自动跳过", "true"));
+                add(new SettingSection("input_int", "单张配图体积上限(KB)", SharedPreferencesUtil.REPLY_CACHE_MAX_IMAGE_KB,
+                        "单张评论配图超过该体积时跳过不缓存（默认512KB，填0表示不限制单张体积）", "512"));
+
                 add(new SettingSection("title", "UI", "", "", ""));
                 add(new SettingSection("switch", "横屏模式", "ui_landscape", getString(R.string.setting_lab_ui_landscape),
                         "false"));

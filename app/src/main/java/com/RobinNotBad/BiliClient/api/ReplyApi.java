@@ -146,6 +146,95 @@ public class ReplyApi {
         }
     }
 
+    /**
+     * 获取评论原始JSON列表（/x/v2/reply/wbi/main），用于本地离线缓存
+     *
+     * @param oid          评论区oid
+     * @param pagination   分页offset
+     * @param type         评论区类型
+     * @param sort         排序方式（3=热度排序，2=时间排序）
+     * @param rawReplyList 填充原始JSONObject列表
+     * @return 返回码（0=继续加载，1=到底了，-1=错误）与下一页的pagination
+     */
+    @NonNull
+    public static Pair<Integer, String> getRepliesLazyRaw(long oid, String pagination, int type, int sort, List<JSONObject> rawReplyList) throws JSONException, IOException {
+        NetWorkUtil.FormData reqData = new NetWorkUtil.FormData()
+                .setUrlParam(true)
+                .put("type", type)
+                .put("oid", oid)
+                .put("plat", 1)
+                .put("web_location", "1315875")
+                .put("mode", sort);
+        reqData.put("pagination_str", new JSONObject().put("offset", TextUtils.isEmpty(pagination) ? "" : pagination));
+        String url = "https://api.bilibili.com/x/v2/reply/wbi/main" + reqData;
+
+        JSONObject all = NetWorkUtil.getJson(ConfInfoApi.signWBI(url));
+        if (all.getInt("code") == 0 && !all.isNull("data")) {
+            JSONObject data = all.getJSONObject("data");
+            JSONObject cursor = data.optJSONObject("cursor");
+            boolean isBegin = cursor != null && cursor.optBoolean("is_begin", false);
+
+            if (isBegin && data.has("top_replies") && !data.isNull("top_replies")) {
+                JSONArray topReplies = data.getJSONArray("top_replies");
+                for (int i = 0; i < topReplies.length(); i++) {
+                    rawReplyList.add(topReplies.getJSONObject(i));
+                }
+            }
+
+            if (!data.isNull("replies") && data.getJSONArray("replies").length() > 0) {
+                JSONArray replies = data.getJSONArray("replies");
+                for (int i = 0; i < replies.length(); i++) {
+                    rawReplyList.add(replies.getJSONObject(i));
+                }
+                JSONObject paginationReply = cursor == null ? null : cursor.optJSONObject("pagination_reply");
+                String nextOffset = paginationReply == null ? null : paginationReply.optString("next_offset");
+                if (cursor == null || cursor.optBoolean("is_end", false) || TextUtils.isEmpty(nextOffset)) {
+                    return new Pair<>(1, "");
+                } else {
+                    return new Pair<>(0, nextOffset);
+                }
+            } else {
+                return new Pair<>(1, "");
+            }
+        } else {
+            return new Pair<>(-1, "");
+        }
+    }
+
+    /**
+     * 获取楼中楼子评论原始JSON列表（/x/v2/reply/reply），用于本地离线缓存
+     *
+     * @param oid          评论区oid
+     * @param rpid         根评论rpid
+     * @param pageNumber   页码（从1开始）
+     * @param pageSize     每页条数（最大20）
+     * @param type         评论区类型
+     * @param childRawList 填充原始子评论JSONObject列表
+     * @return -1错误, 0正常, 1到底了
+     */
+    public static int getChildRepliesRaw(long oid, long rpid, int pageNumber, int pageSize, int type, List<JSONObject> childRawList) throws JSONException, IOException {
+        String url = "https://api.bilibili.com/x/v2/reply/reply?pn=" + pageNumber
+                + "&ps=" + pageSize + "&type=" + type + "&oid=" + oid + "&root=" + rpid;
+        JSONObject all = NetWorkUtil.getJson(url);
+
+        int sizeBefore = childRawList.size();
+        if (all.getInt("code") == 0 && !all.isNull("data")) {
+            JSONObject data = all.getJSONObject("data");
+            if (!data.isNull("replies")) {
+                JSONArray replies = data.getJSONArray("replies");
+                for (int i = 0; i < replies.length(); i++) {
+                    childRawList.add(replies.getJSONObject(i));
+                }
+                if (childRawList.size() == sizeBefore) return 1;
+                return 0;
+            } else {
+                return 1;
+            }
+        } else {
+            return -1;
+        }
+    }
+
     public static Pair<Integer, Reply> sendReply(long oid, long root, long parent, String text, int type) throws IOException, JSONException {
         String url = "https://api.bilibili.com/x/v2/reply/add";
         String arg = "oid=" + oid + "&type=" + type + (root == 0 ? "" : ("&root=" + root + "&parent=" + parent))

@@ -62,6 +62,7 @@ import com.RobinNotBad.BiliClient.util.FileUtil;
 import com.RobinNotBad.BiliClient.util.GlideUtil;
 import com.RobinNotBad.BiliClient.util.Logu;
 import com.RobinNotBad.BiliClient.util.MsgUtil;
+import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 import com.RobinNotBad.BiliClient.util.SharedPreferencesUtil;
 import com.RobinNotBad.BiliClient.util.StringUtil;
 import com.RobinNotBad.BiliClient.util.TerminalContext;
@@ -219,6 +220,7 @@ public class VideoInfoFragment extends BaseFragment {
         MaterialButton play = rootview.findViewById(R.id.play);
         MaterialButton addWatchlater = rootview.findViewById(R.id.addWatchlater);
         MaterialButton download = rootview.findViewById(R.id.download);
+        MaterialButton downloadReply = rootview.findViewById(R.id.download_reply);
         MaterialButton relay = rootview.findViewById(R.id.relay);
         TextView bvidText = rootview.findViewById(R.id.bvidText);
         TextView danmakuCount = rootview.findViewById(R.id.danmakuCount);
@@ -471,9 +473,43 @@ public class VideoInfoFragment extends BaseFragment {
                 File downPath = FileUtil.getVideoDownloadPath(videoInfo.title, null);
                 FileUtil.deleteFolder(downPath);
                 MsgUtil.showMsg("已清除此视频的缓存文件夹");
+                runOnUiThread(() -> {
+                    if (isAdded()) downloadReply.setText("缓存评论");
+                });
             });
             return true;
         });
+
+        //缓存评论区
+        if (ReplyCacheUtil.isReplyCacheEnabled()) {
+            downloadReply.setVisibility(View.VISIBLE);
+            File initialReplyFolder = FileUtil.getVideoDownloadPath(videoInfo.title, null);
+            if (ReplyCacheUtil.isCaching(videoInfo.aid)) {
+                downloadReply.setText("缓存评论中...");
+            } else if (ReplyCacheUtil.hasCachedReplies(initialReplyFolder)) {
+                downloadReply.setText("更新评论缓存");
+            } else {
+                downloadReply.setText("缓存评论");
+            }
+            downloadReply.setOnClickListener(view1 -> downloadReplyClick(downloadReply));
+            downloadReply.setOnLongClickListener(v -> {
+                CenterThreadPool.run(() -> {
+                    File downPath = FileUtil.getVideoDownloadPath(videoInfo.title, null);
+                    if (ReplyCacheUtil.hasCachedReplies(downPath)) {
+                        ReplyCacheUtil.deleteReplyCache(downPath);
+                        MsgUtil.showMsg("已清除此视频的评论缓存");
+                        runOnUiThread(() -> {
+                            if (isAdded()) downloadReply.setText("缓存评论");
+                        });
+                    } else {
+                        MsgUtil.showMsg("暂无评论缓存");
+                    }
+                });
+                return true;
+            });
+        } else {
+            downloadReply.setVisibility(View.GONE);
+        }
 
         //转发
         relay.setOnClickListener((view1) -> {
@@ -635,9 +671,11 @@ public class VideoInfoFragment extends BaseFragment {
             FileUtil.requestStoragePermission(requireActivity());
         } else {
             File downPath = FileUtil.getVideoDownloadPath(videoInfo.title, null);
+            File file_sign = new File(downPath, ".DOWNLOADING");
+            boolean hasSingleMedia = new File(downPath, "video.mp4").exists()
+                    || new File(downPath, "audio.m4a").exists();
 
-            if (downPath.exists() && videoInfo.pagenames.size() == 1) {
-                File file_sign = new File(downPath, ".DOWNLOADING");
+            if (downPath.exists() && videoInfo.pagenames.size() == 1 && (file_sign.exists() || hasSingleMedia)) {
                 MsgUtil.showMsg(file_sign.exists() ? "已在下载队列\n如有异常，长按可清空文件" : "已下载完成");
             } else {
                 if (videoInfo.pagenames.size() > 1) {
@@ -655,6 +693,44 @@ public class VideoInfoFragment extends BaseFragment {
                 }
             }
         }
+    }
+
+    private void downloadReplyClick(MaterialButton downloadReplyBtn) {
+        if (!FileUtil.checkStoragePermission()) {
+            FileUtil.requestStoragePermission(requireActivity());
+            return;
+        }
+        if (ReplyCacheUtil.isCaching(videoInfo.aid)) {
+            MsgUtil.showMsg("正在缓存该视频评论区，请稍候");
+            return;
+        }
+
+        downloadReplyBtn.setText("缓存评论中...");
+        ReplyCacheUtil.cacheVideoRepliesAsync(videoInfo, new ReplyCacheUtil.ProgressCallback() {
+            @Override
+            public void onProgress(String stageText) {
+                runOnUiThread(() -> {
+                    if (isAdded()) downloadReplyBtn.setText(stageText);
+                });
+            }
+
+            @Override
+            public void onSuccess(ReplyCacheUtil.CacheMetadata metadata) {
+                runOnUiThread(() -> {
+                    if (isAdded()) downloadReplyBtn.setText("更新评论缓存(" + metadata.cachedCount + ")");
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    if (isAdded()) {
+                        File downPath = FileUtil.getVideoDownloadPath(videoInfo.title, null);
+                        downloadReplyBtn.setText(ReplyCacheUtil.hasCachedReplies(downPath) ? "更新评论缓存" : "缓存评论");
+                    }
+                });
+            }
+        });
     }
 
     private void showCover() {

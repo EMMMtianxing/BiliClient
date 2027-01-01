@@ -29,6 +29,11 @@ public class SharedPreferencesUtil {
     public static final String SEARCH_DEFAULT_CONTENT_ENABLE = "search_default_content_enable";
     public static final String PLAYER_MEDIA_SESSION_ENABLE = "player_media_session_enable";
     public static final String RECENT_UP_DISPLAY_ENABLE = "recent_up_display_enable";
+    public static final String REPLY_CACHE_ENABLE = "reply_cache_enable";
+    public static final String REPLY_CACHE_MAX_COUNT = "reply_cache_max_count";
+    public static final String REPLY_CACHE_CHILD_ENABLE = "reply_cache_child_enable";
+    public static final String REPLY_CACHE_IMAGE_ENABLE = "reply_cache_image_enable";
+    public static final String REPLY_CACHE_MAX_IMAGE_KB = "reply_cache_max_image_kb";
 
     public static String cookies = "cookies";
     public static String mid = "mid";

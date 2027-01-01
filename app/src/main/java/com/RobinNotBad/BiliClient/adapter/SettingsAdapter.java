@@ -181,6 +181,7 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         final EditText input;
         final TextView name;
         final TextView desc;
+        TextWatcher currentWatcher;
 
         public InputHolder(@NonNull View itemView) {
             super(itemView);
@@ -190,6 +191,10 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         }
 
         public void bind(SettingSection settingSection) {
+            if (currentWatcher != null) {
+                input.removeTextChangedListener(currentWatcher);
+                currentWatcher = null;
+            }
             if (settingSection.desc == null || settingSection.desc.isEmpty())
                 desc.setVisibility(View.GONE);
             else {
@@ -203,7 +208,7 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
                             Integer.parseInt(settingSection.defaultValue));
                     input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
                     input.setText(String.valueOf(intValue));
-                    input.addTextChangedListener(new TextWatcher() {
+                    currentWatcher = new TextWatcher() {
                         @Override
                         public void beforeTextChanged(CharSequence charSequence, int i, int i1, int i2) {
                         }
@@ -219,14 +224,15 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
                             } catch (Exception ignored) {
                             }
                         }
-                    });
+                    };
+                    input.addTextChangedListener(currentWatcher);
                     break;
                 case "input_float":
                     float floatValue = SharedPreferencesUtil.getFloat(settingSection.id,
                             Float.parseFloat(settingSection.defaultValue));
                     input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
                     input.setText(String.valueOf(floatValue));
-                    input.addTextChangedListener(new TextWatcher() {
+                    currentWatcher = new TextWatcher() {
                         @Override
                         public void beforeTextChanged(CharSequence charSequence, int i, int i1, int i2) {
                         }
@@ -243,13 +249,14 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
                             } catch (Exception ignored) {
                             }
                         }
-                    });
+                    };
+                    input.addTextChangedListener(currentWatcher);
                     break;
                 default:
                     String strValue = SharedPreferencesUtil.getString(settingSection.id, settingSection.defaultValue);
                     input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
                     input.setText(strValue);
-                    input.addTextChangedListener(new TextWatcher() {
+                    currentWatcher = new TextWatcher() {
                         @Override
                         public void beforeTextChanged(CharSequence charSequence, int i, int i1, int i2) {
                         }
@@ -262,7 +269,8 @@ public class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
                         public void afterTextChanged(Editable editable) {
                             SharedPreferencesUtil.putString(settingSection.id, editable.toString());
                         }
-                    });
+                    };
+                    input.addTextChangedListener(currentWatcher);
             }
         }
     }

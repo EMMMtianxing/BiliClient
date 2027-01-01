@@ -30,6 +30,7 @@ import com.RobinNotBad.BiliClient.util.GlideUtil;
 import com.RobinNotBad.BiliClient.util.Logu;
 import com.RobinNotBad.BiliClient.util.MsgUtil;
 import com.RobinNotBad.BiliClient.util.NetWorkUtil;
+import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 
 import org.json.JSONException;
 
@@ -533,7 +534,16 @@ public class DownloadService extends Service {
                 notifyExit(exitMessage);
                 if (exitCode != NORMAL) {
                     setState(id, "none");
-                    FileUtil.deleteFolder(folder);
+                    if (ReplyCacheUtil.hasCachedReplies(folder)) {
+                        // 保留已缓存的评论区文件，仅清理本次下载失败的视频临时文件
+                        new File(folder, ".DOWNLOADING").delete();
+                        new File(folder, "video.mp4").delete();
+                        new File(folder, "audio.m4a").delete();
+                        new File(folder, "danmaku.xml").delete();
+                        FileUtil.deleteFolder(new File(folder, "subtitles"));
+                    } else {
+                        FileUtil.deleteFolder(folder);
+                    }
                 }
                 refreshDownloadList();
             });
