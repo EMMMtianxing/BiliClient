@@ -41,6 +41,7 @@ public class ReplyCacheUtil {
     public static final int CACHE_VERSION = 1;
     public static final String REPLY_CACHE_FILENAME = "replies.json";
     public static final String REPLY_CACHE_TMP_FILENAME = "replies.json.tmp";
+    public static final String REPLY_META_FILENAME = "replies_meta.json";
     public static final String REPLY_IMAGE_DIRNAME = "reply_images";
     public static final String REPLY_IMAGE_TMP_DIRNAME = "reply_images_tmp";
 
@@ -191,6 +192,8 @@ public class ReplyCacheUtil {
         long total = 0;
         File jsonFile = getReplyCacheFile(videoFolder);
         if (jsonFile != null && jsonFile.exists()) total += jsonFile.length();
+        File metaFile = new File(videoFolder, REPLY_META_FILENAME);
+        if (metaFile.exists()) total += metaFile.length();
         File imgDir = getReplyImageDir(videoFolder);
         if (imgDir != null && imgDir.exists()) total += FileUtil.getFolderSize(imgDir);
         return total;
@@ -199,6 +202,17 @@ public class ReplyCacheUtil {
     public static CacheMetadata readMetadataQuick(File replyFile) {
         if (replyFile == null || !replyFile.exists() || !replyFile.isFile()) return null;
         try {
+            // 优先读取轻量的 replies_meta.json（仅数百字节），避免扫描列表时解析整份评论大JSON
+            File parent = replyFile.getParentFile();
+            if (parent != null) {
+                File metaFile = new File(parent, REPLY_META_FILENAME);
+                if (metaFile.exists() && metaFile.isFile() && metaFile.length() > 0) {
+                    String metaContent = FileUtil.readString(metaFile);
+                    if (!TextUtils.isEmpty(metaContent)) {
+                        return CacheMetadata.fromJson(new JSONObject(metaContent));
+                    }
+                }
+            }
             String content = FileUtil.readString(replyFile);
             if (TextUtils.isEmpty(content)) return null;
             JSONObject root = new JSONObject(content);
@@ -413,6 +427,22 @@ public class ReplyCacheUtil {
                 if (!tmpJsonFile.renameTo(finalJsonFile)) {
                     throw new IOException("保存评论缓存文件失败");
                 }
+
+                // 写入轻量元数据索引 replies_meta.json，加速本地缓存列表扫描
+                JSONObject metaOnly = new JSONObject();
+                metaOnly.put("version", CACHE_VERSION);
+                metaOnly.put("aid", videoInfo.aid);
+                metaOnly.put("bvid", videoInfo.bvid != null ? videoInfo.bvid : "");
+                metaOnly.put("title", videoInfo.title != null ? videoInfo.title : "");
+                metaOnly.put("up_mid", upMid);
+                metaOnly.put("total_count", totalReplyCount);
+                metaOnly.put("cached_count", rootTotal);
+                metaOnly.put("cached_child_total", totalChildrenCached);
+                metaOnly.put("cached_image_count", budget.cachedCount);
+                metaOnly.put("skipped_image_count", budget.skippedCount);
+                metaOnly.put("cached_time", now);
+                metaOnly.put("sort", 3);
+                FileUtil.writeString(new File(videoFolder, REPLY_META_FILENAME), metaOnly.toString());
 
                 CacheMetadata meta = CacheMetadata.fromJson(cacheRoot);
                 refreshLocalListIfVisible();
@@ -667,6 +697,8 @@ public class ReplyCacheUtil {
         if (jsonFile != null && jsonFile.exists()) jsonFile.delete();
         File tmpJson = new File(videoFolder, REPLY_CACHE_TMP_FILENAME);
         if (tmpJson.exists()) tmpJson.delete();
+        File metaFile = new File(videoFolder, REPLY_META_FILENAME);
+        if (metaFile.exists()) metaFile.delete();
         File imgDir = getReplyImageDir(videoFolder);
         if (imgDir != null && imgDir.exists()) FileUtil.deleteFolder(imgDir);
         File tmpImgDir = new File(videoFolder, REPLY_IMAGE_TMP_DIRNAME);

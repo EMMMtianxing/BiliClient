@@ -43,13 +43,16 @@ public class VideoCardHolder extends RecyclerView.ViewHolder {
         String str_upName = videoCard.upName;
         if (str_upName == null || str_upName.isEmpty()) {
             upName.setVisibility(View.GONE);
-        } else
+        } else {
+            upName.setVisibility(View.VISIBLE);
             upName.setText(str_upName);
+        }
 
         String str_viewCount = videoCard.view;
         if (str_viewCount == null || str_viewCount.isEmpty()) {
             viewCount.setVisibility(View.GONE);
         } else {
+            viewCount.setVisibility(View.VISIBLE);
             viewCount.setText(str_viewCount);
         }
 

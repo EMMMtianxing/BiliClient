@@ -8,11 +8,11 @@ import androidx.core.util.Consumer;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,14 +41,14 @@ public class CenterThreadPool {
 
     private static ExecutorService getThreadPoolInstance() {
         if (THREAD_POOL == null) return null;
-        int bestThreadPoolSize = Runtime.getRuntime().availableProcessors();
+        int bestThreadPoolSize = Math.max(2, Runtime.getRuntime().availableProcessors());
         while (THREAD_POOL.get() == null) {
             THREAD_POOL.compareAndSet(null, new ThreadPoolExecutor(
-                    bestThreadPoolSize / 2,
-                    bestThreadPoolSize * 2,
+                    bestThreadPoolSize,
+                    Math.max(4, bestThreadPoolSize * 2),
                     60,
                     TimeUnit.SECONDS,
-                    new ArrayBlockingQueue<>(20)
+                    new LinkedBlockingQueue<>()
             ));
         }
         return THREAD_POOL.get();

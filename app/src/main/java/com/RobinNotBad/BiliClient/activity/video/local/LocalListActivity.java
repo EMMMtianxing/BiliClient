@@ -19,6 +19,7 @@ import com.RobinNotBad.BiliClient.util.ReplyCacheUtil;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 
 //本地列表
 //2023-08-07
@@ -33,6 +34,8 @@ public class LocalListActivity extends InstanceActivity {
 
     private int longClickPosition = -1;
     private long longClickTimestamp;
+    private int replyLongClickPosition = -1;
+    private long replyLongClickTimestamp;
 
     private boolean started;
 
@@ -79,6 +82,34 @@ public class LocalListActivity extends InstanceActivity {
                     MsgUtil.showMsg("再次长按删除");
                 }
             });
+            adapter.setOnReplyLongClickListener(position -> {
+                long timestamp = System.currentTimeMillis();
+                if (replyLongClickPosition == position && timestamp - replyLongClickTimestamp < 4000) {
+                    LocalVideo item = videoList.get(position);
+                    File folder = new File(FileUtil.getVideoDownloadPath(), item.title);
+                    CenterThreadPool.run(() -> ReplyCacheUtil.deleteReplyCache(folder));
+                    MsgUtil.showMsg("已清除评论缓存");
+                    replyLongClickPosition = -1;
+                    if (item.hasMedia) {
+                        item.replyFile = null;
+                        item.replyCount = 0;
+                        item.size = 0;
+                        for (int i = 0; i < item.videoFileList.size() && i < item.sizeList.size(); i++) {
+                            item.size += item.sizeList.get(i);
+                        }
+                        adapter.notifyItemChanged(position + 1);
+                    } else {
+                        videoList.remove(position);
+                        adapter.notifyItemRemoved(position + 1);
+                        adapter.notifyItemRangeChanged(position + 1, videoList.size() - position);
+                        checkEmpty();
+                    }
+                } else {
+                    replyLongClickPosition = position;
+                    replyLongClickTimestamp = timestamp;
+                    MsgUtil.showMsg("再次长按清除该视频评论缓存");
+                }
+            });
             runOnUiThread(() -> {
                 recyclerView.setLayoutManager(getLayoutManager());
                 recyclerView.setAdapter(adapter);
@@ -97,6 +128,7 @@ public class LocalListActivity extends InstanceActivity {
             if (video.isDirectory()) {
                 LocalVideo localVideo = new LocalVideo();
                 localVideo.title = video.getName();
+                localVideo.lastModified = video.lastModified();
 
                 localVideo.cover = (new File(video, "cover.png")).toString();
 
@@ -116,12 +148,14 @@ public class LocalListActivity extends InstanceActivity {
                     ReplyCacheUtil.CacheMetadata meta = ReplyCacheUtil.readMetadataQuick(replyFile);
                     localVideo.replyCount = meta != null ? meta.cachedCount : 0;
                     replyCacheSize = ReplyCacheUtil.getReplyCacheTotalSize(video);
+                    localVideo.lastModified = Math.max(localVideo.lastModified, replyFile.lastModified());
                 }
 
                 // 优先检查视频文件，其次检查音频文件
                 File mediaFile = videoFile.exists() ? videoFile : (audioFile.exists() ? audioFile : null);
 
                 if (mediaFile != null) {
+                    localVideo.lastModified = Math.max(localVideo.lastModified, mediaFile.lastModified());
                     File mark = new File(video, ".DOWNLOADING");
                     if (mark.exists()) {
                         if (hasReplyCache) {
@@ -167,6 +201,7 @@ public class LocalListActivity extends InstanceActivity {
                                         : (pageAudioFile.exists() ? pageAudioFile : null);
 
                                 if (pageMediaFile != null) {
+                                    localVideo.lastModified = Math.max(localVideo.lastModified, pageMediaFile.lastModified());
                                     localVideo.pageList.add(page.getName());
                                     localVideo.sizeList.add(pageMediaFile.length());
                                     localVideo.videoFileList.add(pageMediaFile.toString());
@@ -196,6 +231,7 @@ public class LocalListActivity extends InstanceActivity {
                 }
             }
         }
+        Collections.sort(videoList, (a, b) -> Long.compare(b.lastModified, a.lastModified));
         checkEmpty();
     }
 

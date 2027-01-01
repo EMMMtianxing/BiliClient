@@ -13,6 +13,7 @@ public class LocalVideo {
     public String replyFile;
     public int replyCount;
     public boolean hasMedia;
+    public long lastModified;
 
     public LocalVideo() {
     }

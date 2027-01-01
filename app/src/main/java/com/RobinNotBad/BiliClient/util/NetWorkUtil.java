@@ -55,7 +55,7 @@ public class NetWorkUtil {
             for (InetAddress host : hosts) {
                 if (host.getAddress().length == 4) inet4Hosts.add(host);
             }
-            return inet4Hosts;    //筛选IPV4地址，IPV6请求有异常
+            return inet4Hosts.isEmpty() ? hosts : inet4Hosts;    //优先IPV4地址，纯IPV6网络下自动回退
         }
     }
 
@@ -78,6 +78,7 @@ public class NetWorkUtil {
                             if (request.url().host().equals("b23.tv") && !isSslRedirect && (handler = request.tag(RedirectHandler.class)) != null) {
                                 handler.handleRedirect(location);
                             } else {
+                                response.close();
                                 Request newRequest = request.newBuilder()
                                         .url(location)
                                         .build();
@@ -124,14 +125,16 @@ public class NetWorkUtil {
     }
 
     public static JSONObject getJson(String url) throws IOException, JSONException {
-        try (ResponseBody body = get(url).body()) {
+        try (Response response = get(url)) {
+            ResponseBody body = response.body();
             if (body != null) return new JSONObject(body.string());
             else throw new JSONException("在访问" + url + "时返回数据为空");
         }
     }
 
     public static JSONObject getJson(String url, ArrayList<String> headers) throws IOException, JSONException {
-        try (ResponseBody body = get(url, headers).body()) {
+        try (Response response = get(url, headers)) {
+            ResponseBody body = response.body();
             if (body != null) return new JSONObject(body.string());
             else throw new JSONException("在访问" + url + "时返回数据为空");
         }
@@ -149,8 +152,12 @@ public class NetWorkUtil {
         Logu.d("get-url", url);
         OkHttpClient client = getOkHttpInstance();
         Request.Builder requestBuilder = new Request.Builder().url(url).get();
-        for (int i = 0; i < headers.size(); i += 2)
-            requestBuilder.addHeader(headers.get(i), headers.get(i + 1));
+        List<String> headerSnapshot;
+        synchronized (NetWorkUtil.class) {
+            headerSnapshot = new ArrayList<>(headers);
+        }
+        for (int i = 0; i + 1 < headerSnapshot.size(); i += 2)
+            requestBuilder.addHeader(headerSnapshot.get(i), headerSnapshot.get(i + 1));
         if (redirectHandler != null) requestBuilder.tag(RedirectHandler.class, redirectHandler);
         Request request = requestBuilder.build();
         return client.newCall(request).execute();
@@ -162,9 +169,13 @@ public class NetWorkUtil {
         OkHttpClient client = getOkHttpInstance();
         RequestBody body = RequestBody.create(MediaType.parse(contentType + "; charset=utf-8"), data);
         Request.Builder requestBuilder = new Request.Builder().url(url).post(body);
-        for (int i = 0; i < headers.size(); i += 2) {
-            String key = headers.get(i);
-            String val = headers.get(i + 1);
+        List<String> headerSnapshot;
+        synchronized (NetWorkUtil.class) {
+            headerSnapshot = new ArrayList<>(headers);
+        }
+        for (int i = 0; i + 1 < headerSnapshot.size(); i += 2) {
+            String key = headerSnapshot.get(i);
+            String val = headerSnapshot.get(i + 1);
             if (key.equalsIgnoreCase("Content-Type")) val = contentType;
             requestBuilder.addHeader(key, val);
         }
@@ -203,16 +214,19 @@ public class NetWorkUtil {
 
     public static byte[] uncompress(byte[] inputByte) throws IOException {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream(inputByte.length);
+        Inflater inflater = new Inflater(true);
         try {
-            Inflater inflater = new Inflater(true);
             inflater.setInput(inputByte);
             byte[] buffer = new byte[4 * 1024];
             while (!inflater.finished()) {
                 int count = inflater.inflate(buffer);
+                if (count == 0 && inflater.needsInput()) break;
                 outputStream.write(buffer, 0, count);
             }
         } catch (Exception e) {
             e.printStackTrace();
+        } finally {
+            inflater.end();
         }
         byte[] output = outputStream.toByteArray();
         outputStream.close();
@@ -228,7 +242,7 @@ public class NetWorkUtil {
         return "";
     }
 
-    private static void saveCookiesFromResponse(Response response) {
+    private static synchronized void saveCookiesFromResponse(Response response) {
         List<String> newCookies = response.headers("Set-Cookie");
 
         //如果没有新cookies，直接返回
@@ -339,7 +353,7 @@ public class NetWorkUtil {
         add("?0");
     }};
 
-    public static void refreshHeaders() {
+    public static synchronized void refreshHeaders() {
         webHeaders.set(1, SharedPreferencesUtil.getString(SharedPreferencesUtil.cookies, ""));
     }
 

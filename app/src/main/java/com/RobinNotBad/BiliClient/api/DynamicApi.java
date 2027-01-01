@@ -29,6 +29,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -138,7 +139,7 @@ public class DynamicApi {
     public static long relayVideo(String text, Map<String, Long> atUserUid, long aid) throws JSONException, IOException {
         return publishComplex(text == null ? new JSONArray().put(Content.create("", 1, null)) : atUserUid != null ? parseAtContent(text, atUserUid) : new JSONArray().put(Content.create(text, 1, null)),
                 null, null, null,
-                5, Map.of("web_repost_src",
+                5, Collections.singletonMap("web_repost_src",
                         new JSONObject().put("revs_id", new JSONObject()
                                 .put("dyn_type", 8)
                                 .put("rid", aid))));
@@ -181,7 +182,7 @@ public class DynamicApi {
     public static long relayDynamic(String text, Map<String, Long> atUserUid, long dyid) throws JSONException, IOException {
         return publishComplex(text == null ? new JSONArray().put(Content.create("", 1, null)) : atUserUid != null ? parseAtContent(text, atUserUid) : new JSONArray().put(Content.create(text, 1, null)),
                 null, null, null,
-                4, Map.of("web_repost_src", new JSONObject().put("dyn_id_str", String.valueOf(dyid))));
+                4, Collections.singletonMap("web_repost_src", new JSONObject().put("dyn_id_str", String.valueOf(dyid))));
     }
 
     /**

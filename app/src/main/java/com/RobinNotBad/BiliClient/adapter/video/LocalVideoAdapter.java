@@ -41,6 +41,7 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     final Context context;
     final ArrayList<LocalVideo> localVideoList;
     OnItemLongClickListener longClickListener;
+    OnItemLongClickListener replyLongClickListener;
 
     public LocalVideoAdapter(Context context, ArrayList<LocalVideo> localVideoList) {
         this.context = context;
@@ -49,6 +50,10 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
 
     public void setOnLongClickListener(OnItemLongClickListener listener) {
         this.longClickListener = listener;
+    }
+
+    public void setOnReplyLongClickListener(OnItemLongClickListener listener) {
+        this.replyLongClickListener = listener;
     }
 
     @NonNull
@@ -73,7 +78,7 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             if (localVideo == null)
                 return;
 
-            ((LocalVideoHolder) holder).showLocalVideo(localVideo, context);
+            ((LocalVideoHolder) holder).showLocalVideo(localVideo, context, realPosition, replyLongClickListener);
 
             holder.itemView.setOnClickListener(view -> {
                 if (!localVideo.hasMedia && localVideo.replyFile != null) {
@@ -163,7 +168,8 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         }
 
         @SuppressLint("SetTextI18n")
-        public void showLocalVideo(LocalVideo videoCard, Context context) {
+        public void showLocalVideo(LocalVideo videoCard, Context context, int realPosition,
+                                   OnItemLongClickListener replyLongClickListener) {
             title.setText(videoCard.title);
             String sizeText = ReplyCacheUtil.formatSize(videoCard.size);
             if (!videoCard.hasMedia && videoCard.replyFile != null) {
@@ -183,9 +189,17 @@ public class LocalVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
                     intent.putExtra("title", videoCard.title);
                     context.startActivity(intent);
                 });
+                btnLocalReply.setOnLongClickListener(v -> {
+                    if (replyLongClickListener != null) {
+                        replyLongClickListener.onItemLongClick(realPosition);
+                        return true;
+                    }
+                    return false;
+                });
             } else {
                 btnLocalReply.setVisibility(View.GONE);
                 btnLocalReply.setOnClickListener(null);
+                btnLocalReply.setOnLongClickListener(null);
             }
 
             try {

@@ -109,9 +109,11 @@ public class DmImgParamUtil {
                 .put("c", Base64.encodeToString((classNames[random.nextInt(classNames.length)] + " " + classNames[random.nextInt(classNames.length)]).getBytes(), Base64.DEFAULT))
                 .put("p", new JSONArray().put(xyz1[0]).put(xyz1[2]).put(xyz1[1]))
                 .put("s", new JSONArray().put(xyz2[2]).put(xyz2[0]).put(xyz2[1])));
+        int[] wh = f114(width, height);
+        int[] of = f514(y, x);
         result.put("ds", ds)
-                .put("wh", new JSONArray(List.of(f114(width, height))))
-                .put("of", new JSONArray(List.of(f514(y, x))));
+                .put("wh", new JSONArray().put(wh[0]).put(wh[1]).put(wh[2]))
+                .put("of", new JSONArray().put(of[0]).put(of[1]).put(of[2]));
         return result.toString();
     }
 

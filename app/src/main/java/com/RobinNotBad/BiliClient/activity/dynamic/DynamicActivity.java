@@ -40,12 +40,12 @@ public class DynamicActivity extends RefreshMainActivity {
     private long offset = 0;
     private boolean firstRefresh = true;
     private String type = "all";
-    private static final Map<String, String> typeNameMap = Map.of(
-            "全部", "all",
-            "视频投稿", "video",
-            "追番", "pgc",
-            "专栏", "article"
-    );
+    private static final Map<String, String> typeNameMap = new HashMap<String, String>() {{
+        put("全部", "all");
+        put("视频投稿", "video");
+        put("追番", "pgc");
+        put("专栏", "article");
+    }};
     public final ActivityResultLauncher<Intent> selectTypeLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), (result) -> {
         int code = result.getResultCode();
         Intent data = result.getData();

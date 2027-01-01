@@ -27,16 +27,17 @@ import com.RobinNotBad.BiliClient.util.StringUtil;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 public class UpdateInstallActivity extends BaseActivity {
 
-    private static final List<String> installWays = List.of(
+    private static final List<String> installWays = Collections.singletonList(
             "system"
     );
 
-    private static final Map<String, String> wayIdToText = Map.of(
+    private static final Map<String, String> wayIdToText = Collections.singletonMap(
             "system", "系统安装器"
     );
 

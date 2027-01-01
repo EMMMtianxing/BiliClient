@@ -177,10 +177,17 @@ public class ReplyAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             UserInfo sender = reply.sender;
             SpannableStringBuilder name_str = new SpannableStringBuilder();
 
-            // 大会员红字
+            // 大会员红字（复用时必须重置默认颜色，防止非大会员评论串色）
             if (!TextUtils.isEmpty(sender.vip_nickname_color)
-                    && !SharedPreferencesUtil.getBoolean(SharedPreferencesUtil.NO_VIP_COLOR, false))
-                replyHolder.userName.setTextColor(Color.parseColor(sender.vip_nickname_color));
+                    && !SharedPreferencesUtil.getBoolean(SharedPreferencesUtil.NO_VIP_COLOR, false)) {
+                try {
+                    replyHolder.userName.setTextColor(Color.parseColor(sender.vip_nickname_color));
+                } catch (Exception e) {
+                    replyHolder.userName.setTextColor(Color.WHITE);
+                }
+            } else {
+                replyHolder.userName.setTextColor(Color.WHITE);
+            }
 
             // up主标识
             if (sender.mid == up_mid) {

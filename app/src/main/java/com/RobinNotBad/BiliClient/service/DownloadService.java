@@ -96,8 +96,8 @@ public class DownloadService extends Service {
         }
 
         Intent intent = new Intent(this, DownloadListActivity.class);
-        @SuppressLint("UnspecifiedImmutableFlag")
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, 0);
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, piFlags);
         statusBuilder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.icon)
                 .setContentTitle("下载视频中")
@@ -455,8 +455,10 @@ public class DownloadService extends Service {
             long TotalFileSize = Objects.requireNonNull(response.body()).contentLength();
             while ((len = inputStream.read(bytes)) != -1 && started) {
                 fileOutputStream.write(bytes, 0, len);
-                long CompleteFileSize = file.length();
-                percent = 1.0f * CompleteFileSize / TotalFileSize;
+                if (TotalFileSize > 0) {
+                    long CompleteFileSize = file.length();
+                    percent = 1.0f * CompleteFileSize / TotalFileSize;
+                }
             }
             if (!started)
                 return ERR_UNKNOWN;
